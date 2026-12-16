@@ -18,7 +18,7 @@ app.use(cors({
 	credentials: true
 }))
 
-app.use(express.static(path.join(__dirname, "public"))) // Serve static files
+app.use(express.static(path.join(__dirname, "..", "public"))) // Serve static files
 
 const server = http.createServer(app)
 const io = new Server(server, {
@@ -49,18 +49,25 @@ function getRoomId(socketId: SocketId): string | null {
 	return roomId
 }
 
-function getUserBySocketId(socketId: SocketId): User | null {
+function getUserBySocketId(socketId: SocketId, logMissing = true): User | null {
 	const user = userSocketMap.find((user) => user.socketId === socketId)
 	if (!user) {
-		console.error("User not found for socket ID:", socketId)
+		if (logMissing) console.error("User not found for socket ID:", socketId)
 		return null
 	}
 	return user
 }
 
+function sameRoom(senderId: SocketId, targetId: SocketId): boolean {
+	const sender = getUserBySocketId(senderId, false)
+	const target = getUserBySocketId(targetId, false)
+	return !!sender && !!target && sender.roomId === target.roomId
+}
+
 io.on("connection", (socket) => {
 	// Handle user actions
-	socket.on(SocketEvent.JOIN_REQUEST, ({ roomId, username }) => {
+	socket.on(SocketEvent.JOIN_REQUEST, ({ roomId, username } = {}) => {
+		if (typeof roomId !== "string" || typeof username !== "string" || !roomId.trim() || !username.trim() || getUserBySocketId(socket.id, false)) return
 		// Check is username exist in the room
 		const isUsernameExist = getUsersInRoom(roomId).filter(
 			(u) => u.username === username
@@ -101,6 +108,7 @@ io.on("connection", (socket) => {
 	socket.on(
 		SocketEvent.SYNC_FILE_STRUCTURE,
 		({ fileStructure, openFiles, activeFile, socketId }) => {
+			if (!sameRoom(socket.id, socketId)) return
 			io.to(socketId).emit(SocketEvent.SYNC_FILE_STRUCTURE, {
 				fileStructure,
 				openFiles,
@@ -181,6 +189,7 @@ io.on("connection", (socket) => {
 
 	// Handle user status
 	socket.on(SocketEvent.USER_OFFLINE, ({ socketId }) => {
+		if (socketId !== socket.id) return
 		userSocketMap = userSocketMap.map((user) => {
 			if (user.socketId === socketId) {
 				return { ...user, status: USER_CONNECTION_STATUS.OFFLINE }
@@ -193,6 +202,7 @@ io.on("connection", (socket) => {
 	})
 
 	socket.on(SocketEvent.USER_ONLINE, ({ socketId }) => {
+		if (socketId !== socket.id) return
 		userSocketMap = userSocketMap.map((user) => {
 			if (user.socketId === socketId) {
 				return { ...user, status: USER_CONNECTION_STATUS.ONLINE }
@@ -249,6 +259,7 @@ io.on("connection", (socket) => {
 	})
 
 	socket.on(SocketEvent.SYNC_DRAWING, ({ drawingData, socketId }) => {
+		if (!sameRoom(socket.id, socketId)) return
 		socket.broadcast
 			.to(socketId)
 			.emit(SocketEvent.SYNC_DRAWING, { drawingData })
@@ -263,13 +274,16 @@ io.on("connection", (socket) => {
 	})
 })
 
-const PORT = process.env.PORT || 3000
+const PORT = Number(process.env.PORT ?? 3000)
 
 app.get("/", (req: Request, res: Response) => {
 	// Send the index.html file
 	res.sendFile(path.join(__dirname, "..", "public", "index.html"))
 })
 
-server.listen(PORT, () => {
-	console.log(`Listening on port ${PORT}`)
+app.get("/health", (_req: Request, res: Response) => res.status(200).json({ status: "ok" }))
+
+server.listen(PORT, "0.0.0.0", () => {
+	const address = server.address()
+	console.log(`Listening on port ${typeof address === "object" && address ? address.port : PORT}`)
 })
