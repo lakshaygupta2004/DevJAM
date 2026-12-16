@@ -198,8 +198,8 @@ function Directory({
 
       {menuOpen && (
         <DirectoryMenu
-          handleDeleteDirectory={handleDeleteDirectory}
-          handleRenameDirectory={handleRenameDirectory}
+          handleDeleteFile={handleDeleteDirectory}
+          handleRenameFile={handleRenameDirectory}
           id={item.id}
           left={coords.x}
           top={coords.y}

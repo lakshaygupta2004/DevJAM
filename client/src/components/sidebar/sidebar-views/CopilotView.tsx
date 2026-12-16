@@ -108,11 +108,11 @@ function CopilotView() {
       <div className="h-full w-full overflow-y-auto rounded-lg border border-devjam-accent bg-gray-900 p-2">
         <ReactMarkdown
           components={{
-            code({ inline, className, children, ...props }) {
+            code({ className, children, ...props }) {
               const match = /language-(\w+)/.exec(className || "");
               const language = match ? match[1] : "javascript";
 
-              return !inline ? (
+              return (match || String(children).endsWith("\n")) ? (
                 <SyntaxHighlighter
                   style={dracula}
                   language={language}
@@ -128,7 +128,7 @@ function CopilotView() {
               );
             },
             pre({ children }) {
-              return <pre className="h-full">{children}</pre>;
+              return <>{children}</>;
             },
           }}
         >
