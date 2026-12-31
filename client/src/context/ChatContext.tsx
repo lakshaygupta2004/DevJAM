@@ -7,6 +7,8 @@ import {
     useEffect,
     useState,
 } from "react"
+import { USER_STATUS } from "@/types/user"
+import { useAppContext } from "./AppContext"
 import { useSocket } from "./SocketContext"
 
 const ChatContext = createContext<ChatContextType | null>(null)
@@ -21,9 +23,18 @@ export const useChatRoom = (): ChatContextType => {
 
 function ChatContextProvider({ children }: { children: ReactNode }) {
     const { socket } = useSocket()
+    const { status } = useAppContext()
     const [messages, setMessages] = useState<ChatMessage[]>([])
     const [isNewMessage, setIsNewMessage] = useState<boolean>(false)
     const [lastScrollHeight, setLastScrollHeight] = useState<number>(0)
+
+    useEffect(() => {
+        if (status === USER_STATUS.DISCONNECTED) {
+            setMessages([])
+            setIsNewMessage(false)
+            setLastScrollHeight(0)
+        }
+    }, [status])
 
     useEffect(() => {
         socket.on(

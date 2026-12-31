@@ -1,8 +1,6 @@
 import Users from "@/components/common/Users";
-import { useAppContext } from "@/context/AppContext";
 import { useSocket } from "@/context/SocketContext";
 import useResponsive from "@/hooks/useResponsive";
-import { USER_STATUS } from "@/types/user";
 import toast from "react-hot-toast";
 import { GoSignOut } from "react-icons/go";
 import { IoShareOutline } from "react-icons/io5";
@@ -12,8 +10,7 @@ import { useNavigate } from "react-router-dom";
 function UsersView() {
   const navigate = useNavigate();
   const { viewHeight } = useResponsive();
-  const { setStatus } = useAppContext();
-  const { socket } = useSocket();
+  const { leaveRoom: disconnectRoom } = useSocket();
 
   const copyURL = async () => {
     const url = window.location.href;
@@ -37,8 +34,7 @@ function UsersView() {
   };
 
   const leaveRoom = () => {
-    socket.disconnect();
-    setStatus(USER_STATUS.DISCONNECTED);
+    disconnectRoom();
     navigate("/", {
       replace: true,
     });

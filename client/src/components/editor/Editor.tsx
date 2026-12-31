@@ -15,17 +15,18 @@ import CodeMirror, {
     ViewUpdate,
     scrollPastEnd,
 } from "@uiw/react-codemirror"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { cursorTooltipBaseTheme, tooltipField } from "./tooltip"
 
 function Editor() {
     const { users, currentUser } = useAppContext()
-    const { activeFile, setActiveFile } = useFileSystem()
+    const { activeFile, setActiveFile, updateFileContent } = useFileSystem()
     const { theme, language, fontSize } = useSettings()
     const { socket } = useSocket()
     const { viewHeight } = useResponsive()
-    const [timeOut, setTimeOut] = useState(setTimeout(() => {}, 0))
+    const typingTimer = useRef<ReturnType<typeof setTimeout>>()
+    useEffect(() => () => clearTimeout(typingTimer.current), [])
     const filteredUsers = useMemo(
         () => users.filter((u) => u.username !== currentUser.username),
         [users, currentUser],
@@ -36,6 +37,7 @@ function Editor() {
         if (!activeFile) return
 
         const file: FileSystemItem = { ...activeFile, content: code }
+        updateFileContent(file.id, code)
         setActiveFile(file)
         const cursorPosition = view.state?.selection?.main?.head
         socket.emit(SocketEvent.TYPING_START, { cursorPosition })
@@ -43,13 +45,11 @@ function Editor() {
             fileId: activeFile.id,
             newContent: code,
         })
-        clearTimeout(timeOut)
+        clearTimeout(typingTimer.current)
 
-        const newTimeOut = setTimeout(
-            () => socket.emit(SocketEvent.TYPING_PAUSE),
-            1000,
-        )
-        setTimeOut(newTimeOut)
+        typingTimer.current = setTimeout(() => {
+            if (socket.connected) socket.emit(SocketEvent.TYPING_PAUSE)
+        }, 1000)
     }
 
     // Listen wheel event to zoom in/out and prevent page reload

@@ -23,7 +23,7 @@ const CopilotContextProvider = ({ children }: { children: ReactNode }) => {
 
     const generateCode = async () => {
         try {
-            if (input.length === 0) {
+            if (input.trim().length === 0) {
                 toast.error("Please write a prompt")
                 return
             }
@@ -42,21 +42,19 @@ const CopilotContextProvider = ({ children }: { children: ReactNode }) => {
                         content: input,
                     },
                 ],
-                model: "mistral",
+                model: import.meta.env.VITE_COPILOT_MODEL || "openai-fast",
                 private: true,
             })
-            if (response.data) {
-                toast.success("Code generated successfully")
-                const code = response.data
-                if (code) setOutput(code)
-            }
-            setIsRunning(false)
+            const code = typeof response.data === "string" ? response.data : response.data?.choices?.[0]?.message?.content
+            if (typeof code !== "string" || !code.trim()) throw new Error("Invalid response")
+            setOutput(code)
             toast.dismiss()
-        } catch (error) {
-            console.error(error)
-            setIsRunning(false)
+            toast.success("Code generated successfully")
+        } catch {
             toast.dismiss()
             toast.error("Failed to generate the code")
+        } finally {
+            setIsRunning(false)
         }
     }
 

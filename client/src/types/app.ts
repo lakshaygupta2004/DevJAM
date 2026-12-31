@@ -1,4 +1,4 @@
-import { StoreSnapshot, TLRecord } from "@tldraw/tldraw"
+import { StoreSnapshot, TLRecord } from "tldraw"
 import { RemoteUser, User, USER_STATUS } from "./user"
 
 type DrawingData = StoreSnapshot<TLRecord> | null

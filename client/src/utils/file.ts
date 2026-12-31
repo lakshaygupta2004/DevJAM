@@ -21,6 +21,11 @@ export const initialFileStructure: FileSystemItem = {
     ],
 }
 
+export const isSafeFileName = (name: string) =>
+    typeof name === "string" && name.trim().length > 0 && name.length <= 255 &&
+    name !== "." && name !== ".." && !/[\/\\]/.test(name) &&
+    !Array.from(name).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)
+
 export const findParentDirectory = (
     directory: FileSystemItem,
     parentDirId: Id,
@@ -89,12 +94,12 @@ export const sortFileSystemItem = (item: FileSystemItem): FileSystemItem => {
         files.sort((a, b) => a.name.localeCompare(b.name))
 
         // Combine sorted directories and files
-        item.children = [
+        return { ...item, children: [
             ...directories.filter((dir) => dir.name.startsWith(".")),
             ...directories.filter((dir) => !dir.name.startsWith(".")),
             ...files.filter((file) => file.name.startsWith(".")),
             ...files.filter((file) => !file.name.startsWith(".")),
-        ]
+        ] }
     }
 
     return item

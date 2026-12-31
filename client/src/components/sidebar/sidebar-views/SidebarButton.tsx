@@ -28,6 +28,7 @@ const ViewButton = ({ viewName, icon }: ViewButtonProps) => {
   return (
     <div className="relative flex flex-col items-center">
       <button
+        aria-label={viewName}
         onClick={() => handleViewClick(viewName)}
         onMouseEnter={() => setShowTooltip(true)}
         className={`${buttonStyles.base} ${buttonStyles.hover}`}

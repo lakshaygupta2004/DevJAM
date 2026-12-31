@@ -2,14 +2,20 @@ import { useAppContext } from "@/context/AppContext";
 import { useSocket } from "@/context/SocketContext";
 import useWindowDimensions from "@/hooks/useWindowDimensions";
 import { SocketEvent } from "@/types/socket";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { DrawingData } from "@/types/app";
+import { getAssetUrlsByImport } from "@tldraw/assets/imports.vite";
+import toast from "react-hot-toast";
 import { HistoryEntry, RecordsDiff, TLRecord, Tldraw, useEditor } from "tldraw";
+
+const drawingAssetUrls = getAssetUrlsByImport();
 
 function DrawingEditor() {
   const { isMobile } = useWindowDimensions();
 
   return (
     <Tldraw
+      assetUrls={drawingAssetUrls}
       inferDarkMode
       forceMobile={isMobile}
       defaultName="Editor"
@@ -24,6 +30,7 @@ function ReachEditor() {
   const editor = useEditor();
   const { drawingData, setDrawingData } = useAppContext();
   const { socket } = useSocket();
+  const initialDrawing = useRef(drawingData);
 
   const handleChangeEvent = useCallback(
     (change: HistoryEntry<TLRecord>) => {
@@ -39,7 +46,8 @@ function ReachEditor() {
   // Handle drawing updates from other clients
   const handleRemoteDrawing = useCallback(
     ({ snapshot }: { snapshot: RecordsDiff<TLRecord> }) => {
-      editor.store.mergeRemoteChanges(() => {
+      try {
+        editor.store.mergeRemoteChanges(() => {
         const { added, updated, removed } = snapshot;
 
         for (const record of Object.values(added)) {
@@ -54,37 +62,33 @@ function ReachEditor() {
       });
 
       setDrawingData(editor.store.getSnapshot());
+      } catch {
+        toast.error("A drawing update could not be applied.");
+      }
     },
     [editor.store, setDrawingData]
   );
 
   useEffect(() => {
-    // Load the drawing data from the context
-    if (drawingData && Object.keys(drawingData).length > 0) {
-      editor.store.loadSnapshot(drawingData);
-    }
-  }, []);
-
-  useEffect(() => {
-    const cleanupFunction = editor.store.listen(handleChangeEvent, {
-      source: "user",
-      scope: "document",
-    });
-    // Listen for drawing updates from other clients
-    socket.on(SocketEvent.DRAWING_UPDATE, handleRemoteDrawing);
-
-    // Cleanup
-    return () => {
-      cleanupFunction();
-      socket.off(SocketEvent.DRAWING_UPDATE);
+    const sync = ({ drawingData }: { drawingData: DrawingData }) => {
+      if (!drawingData) return;
+      try {
+        editor.store.mergeRemoteChanges(() => editor.store.loadSnapshot(drawingData));
+      } catch {
+        toast.error("Unable to load the remote drawing.");
+      }
     };
-  }, [
-    drawingData,
-    editor.store,
-    handleChangeEvent,
-    handleRemoteDrawing,
-    socket,
-  ]);
+    sync({ drawingData: initialDrawing.current });
+    const cleanup = editor.store.listen(handleChangeEvent, { source: "user", scope: "document" });
+    socket.on(SocketEvent.DRAWING_UPDATE, handleRemoteDrawing);
+    socket.on(SocketEvent.SYNC_DRAWING, sync);
+    socket.emit(SocketEvent.REQUEST_DRAWING);
+    return () => {
+      cleanup();
+      socket.off(SocketEvent.DRAWING_UPDATE, handleRemoteDrawing);
+      socket.off(SocketEvent.SYNC_DRAWING, sync);
+    };
+  }, [editor.store, handleChangeEvent, handleRemoteDrawing, socket]);
 
   return null;
 }

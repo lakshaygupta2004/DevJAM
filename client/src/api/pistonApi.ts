@@ -1,9 +1,10 @@
 import axios, { AxiosInstance } from "axios"
 
-const pistonBaseUrl = "https://emkc.org/api/v2/piston"
+const pistonBaseUrl = import.meta.env.VITE_PISTON_API_URL || "https://emkc.org/api/v2/piston"
 
 const instance: AxiosInstance = axios.create({
     baseURL: pistonBaseUrl,
+    timeout: 30000,
     headers: {
         "Content-Type": "application/json",
     },

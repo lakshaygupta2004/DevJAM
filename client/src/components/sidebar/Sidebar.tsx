@@ -1,11 +1,9 @@
 import SidebarButton from "@/components/sidebar/sidebar-views/SidebarButton";
 import { useAppContext } from "@/context/AppContext";
-import { useSocket } from "@/context/SocketContext";
 import { useViews } from "@/context/ViewContext";
 import useResponsive from "@/hooks/useResponsive";
 import useWindowDimensions from "@/hooks/useWindowDimensions";
 import { ACTIVITY_STATE } from "@/types/app";
-import { SocketEvent } from "@/types/socket";
 import { VIEWS } from "@/types/view";
 import { IoCodeSlash } from "react-icons/io5";
 import { MdOutlineDraw } from "react-icons/md";
@@ -24,7 +22,6 @@ function Sidebar() {
   } = useViews();
   const { minHeightReached } = useResponsive();
   const { activityState, setActivityState } = useAppContext();
-  const { socket } = useSocket();
   const { isMobile } = useWindowDimensions();
   const [showTooltip, setShowTooltip] = useState(true);
 
@@ -32,7 +29,6 @@ function Sidebar() {
     setShowTooltip(false);
     if (activityState === ACTIVITY_STATE.CODING) {
       setActivityState(ACTIVITY_STATE.DRAWING);
-      socket.emit(SocketEvent.REQUEST_DRAWING);
     } else {
       setActivityState(ACTIVITY_STATE.CODING);
     }
@@ -72,6 +68,7 @@ function Sidebar() {
         <div className="flex h-fit items-center justify-center">
           <button
             className="flex items-center justify-center rounded p-1.5 text-white hover:bg-devjam-hover transition-colors"
+            aria-label={activityState === ACTIVITY_STATE.CODING ? "Switch to Drawing Mode" : "Switch to Coding Mode"}
             onClick={changeState}
             onMouseEnter={() => setShowTooltip(true)}
             data-tooltip-id="activity-state-tooltip"
