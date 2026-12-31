@@ -1,4 +1,5 @@
 import axiosInstance from "@/api/pistonApi"
+import { isAxiosError } from "axios"
 import { Language, RunContext as RunContextType } from "@/types/run"
 import langMap from "lang-map"
 import {
@@ -83,8 +84,11 @@ const RunCodeContextProvider = ({ children }: { children: ReactNode }) => {
             const result = data.compile?.code ? data.compile : data.run
             if (!result) throw new Error("Invalid execution response")
             setOutput(result.output ?? [result.stdout, result.stderr].filter(Boolean).join("\n"))
-        } catch {
-            setOutput("Code execution is unavailable. Check the configured execution service and try again.")
+        } catch (error) {
+            const status = isAxiosError(error) ? error.response?.status : undefined
+            setOutput(status === 401 || status === 403
+                ? "The execution service requires authorization. Configure an approved or self-hosted Piston-compatible endpoint."
+                : "Code execution is unavailable. Check the configured execution service and try again.")
             toast.error("Failed to run the code")
         } finally {
             running.current = false

@@ -68,6 +68,25 @@ with sync_playwright() as playwright:
     expect(alice.get_by_text("Code execution is unavailable.", exact=False)).to_be_visible(timeout=15000)
     expect(alice.get_by_role("button", name="Run", exact=True)).to_be_enabled()
 
+    # The public execution service currently requires authorization.
+    alice.route("**/api/v2/piston/execute", lambda route: route.fulfill(
+        status=401, json={"message": "Whitelist only"}
+    ))
+    alice.get_by_role("button", name="Run", exact=True).click()
+    expect(alice.get_by_text("The execution service requires authorization.", exact=False)).to_be_visible(timeout=10000)
+    expect(alice.get_by_role("button", name="Run", exact=True)).to_be_enabled()
+
+    # Verify the Copilot sends a currently supported model and can render a text response.
+    def copilot_response(route):
+        assert route.request.post_data_json["model"] == "openai-fast"
+        route.fulfill(status=200, content_type="text/plain", body="console.log('copilot-smoke')")
+
+    alice.route("https://text.pollinations.ai/**", copilot_response)
+    alice.get_by_role("button", name="COPILOT", exact=True).click()
+    alice.get_by_placeholder("What code do you want to generate?").fill("Show a simple log")
+    alice.get_by_role("button", name="Generate Code", exact=True).click()
+    expect(alice.get_by_text("console.log('copilot-smoke')", exact=True)).to_be_visible(timeout=15000)
+
     # The canvas must load with the patched tldraw transitive ID generator.
     alice.get_by_role("button", name="Switch to Drawing Mode").click()
     expect(alice.locator(".tl-container")).to_be_visible(timeout=15000)
@@ -83,4 +102,4 @@ with sync_playwright() as playwright:
     expect(alice.get_by_text("room isolation regression", exact=True)).to_have_count(0)
     assert not errors, errors
     browser.close()
-    print("PASS: room join, file snapshot and edits, chat, failed code execution, drawing mount, room-switch isolation")
+    print("PASS: room join, file snapshot and edits, chat, failed and unauthorized code execution, Copilot response, drawing mount, room-switch isolation")

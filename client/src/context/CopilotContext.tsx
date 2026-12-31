@@ -42,7 +42,7 @@ const CopilotContextProvider = ({ children }: { children: ReactNode }) => {
                         content: input,
                     },
                 ],
-                model: "mistral",
+                model: import.meta.env.VITE_COPILOT_MODEL || "openai-fast",
                 private: true,
             })
             const code = typeof response.data === "string" ? response.data : response.data?.choices?.[0]?.message?.content
