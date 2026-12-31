@@ -1,3 +1,4 @@
+import { useSocket } from "@/context/SocketContext"
 import { useNavigate } from "react-router-dom"
 
 function ConnectionStatusPage() {
@@ -10,11 +11,13 @@ function ConnectionStatusPage() {
 
 const ConnectionError = () => {
   const navigate = useNavigate()
+  const { leaveRoom } = useSocket()
   const reloadPage = () => {
     window.location.reload()
   }
 
   const gotoHomePage = () => {
+    leaveRoom()
     navigate("/")
   }
 

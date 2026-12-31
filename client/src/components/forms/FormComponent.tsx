@@ -1,6 +1,5 @@
 import { useAppContext } from "@/context/AppContext";
 import { useSocket } from "@/context/SocketContext";
-import { SocketEvent } from "@/types/socket";
 import { USER_STATUS } from "@/types/user";
 import { ChangeEvent, FormEvent, useEffect, useRef } from "react";
 import { toast } from "react-hot-toast";
@@ -10,8 +9,9 @@ import logo from "@/assets/logo.svg";
 
 const FormComponent = () => {
   const location = useLocation();
-  const { currentUser, setCurrentUser, status, setStatus } = useAppContext();
-  const { socket } = useSocket();
+  const { currentUser, setCurrentUser, status } = useAppContext();
+  const { joinRoom: connectToRoom, leaveRoom } = useSocket();
+  const joining = useRef(false);
 
   const usernameRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
@@ -28,30 +28,22 @@ const FormComponent = () => {
     setCurrentUser({ ...currentUser, [name]: value });
   };
 
-  const validateForm = () => {
-    if (currentUser.username.trim().length === 0) {
-      toast.error("Enter your username");
-      return false;
-    } else if (currentUser.roomId.trim().length === 0) {
-      toast.error("Enter a room id");
-      return false;
-    } else if (currentUser.roomId.trim().length < 5) {
-      toast.error("ROOM Id must be at least 5 characters long");
-      return false;
-    } else if (currentUser.username.trim().length < 3) {
-      toast.error("Username must be at least 3 characters long");
-      return false;
-    }
-    return true;
-  };
-
   const joinRoom = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (status === USER_STATUS.ATTEMPTING_JOIN) return;
-    if (!validateForm()) return;
+    if (status === USER_STATUS.ATTEMPTING_JOIN || status === USER_STATUS.CONNECTING) return;
+    const username = currentUser.username.trim();
+    const roomId = currentUser.roomId.trim();
+    if (!/^[a-zA-Z0-9_-]{5,128}$/.test(roomId)) {
+      toast.error("Room ID must have 5–128 letters, numbers, hyphens or underscores.");
+      return;
+    }
+    if (username.length < 3 || username.length > 64) {
+      toast.error("Username must have 3–64 characters.");
+      return;
+    }
+    joining.current = true;
     toast.loading("Joining room...");
-    setStatus(USER_STATUS.ATTEMPTING_JOIN);
-    socket.emit(SocketEvent.JOIN_REQUEST, currentUser);
+    connectToRoom({ username, roomId });
   };
 
   useEffect(() => {
@@ -65,35 +57,18 @@ const FormComponent = () => {
   }, [currentUser, location.state?.roomId, setCurrentUser]);
 
   useEffect(() => {
-    if (status === USER_STATUS.DISCONNECTED && !socket.connected) {
-      socket.connect();
+    if (!joining.current && [USER_STATUS.JOINED, USER_STATUS.CONNECTING, USER_STATUS.ATTEMPTING_JOIN, USER_STATUS.CONNECTION_FAILED].includes(status)) {
+      leaveRoom();
       return;
     }
-
-    const isRedirect = sessionStorage.getItem("redirect") || false;
-
-    if (status === USER_STATUS.JOINED && !isRedirect) {
-      const username = currentUser.username;
-      sessionStorage.setItem("redirect", "true");
-      navigate(`/editor/${currentUser.roomId}`, {
-        state: {
-          username,
-        },
-      });
-    } else if (status === USER_STATUS.JOINED && isRedirect) {
-      sessionStorage.removeItem("redirect");
-      setStatus(USER_STATUS.DISCONNECTED);
-      socket.disconnect();
-      socket.connect();
+    if (status !== USER_STATUS.JOINED) return;
+    if (joining.current) {
+      navigate(`/editor/${currentUser.roomId}`, { replace: true });
+    } else {
+      // Returning home through browser history must also leave the old room.
+      leaveRoom();
     }
-  }, [
-    currentUser,
-    location.state?.redirect,
-    navigate,
-    setStatus,
-    socket,
-    status,
-  ]);
+  }, [currentUser.roomId, navigate, leaveRoom, status]);
 
   return (
     <div className="flex w-full max-w-[400px] h-full max-h-[500px] flex-col items-center justify-center gap-4 p-4 sm:w-[500px] sm:p-8 bg-devjam-light dark:bg-white rounded-lg shadow-md transition-colors">
@@ -103,6 +78,7 @@ const FormComponent = () => {
         <input
           type="text"
           name="roomId"
+          maxLength={128}
           placeholder="Room ID"
           className="w-full rounded-md border border-devjam-accent bg-devjam text-white dark:bg-gray-100 dark:text-devjam px-3 py-3 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-devjam-primary transition"
           onChange={handleInputChanges}
@@ -111,6 +87,7 @@ const FormComponent = () => {
         <input
           type="text"
           name="username"
+          maxLength={64}
           placeholder="Username"
           className="w-full rounded-md border border-devjam-accent bg-devjam text-white dark:bg-gray-100 dark:text-devjam px-3 py-3 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-devjam-primary transition"
           onChange={handleInputChanges}
@@ -119,6 +96,7 @@ const FormComponent = () => {
         />
         <button
           type="submit"
+          disabled={status === USER_STATUS.ATTEMPTING_JOIN || status === USER_STATUS.CONNECTING}
           className="mt-2 w-full rounded-md bg-devjam-primary hover:bg-violet-700 px-8 py-3 text-lg font-semibold text-white transition"
         >
           Join

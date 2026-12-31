@@ -78,7 +78,23 @@ npm run dev
 
 ## Security and configuration
 
-Keep API credentials on the server and out of version control. Review client and server configuration before deployment. Do not use sensitive source code in shared rooms without reviewing access controls.
+- Copy `client/.env.example` and `server/.env.example` to the respective `.env` files for local development.
+- `VITE_BACKEND_URL` points to the Socket.IO service; `VITE_PISTON_API_URL` and `VITE_COPILOT_API_URL` can point to compatible public endpoints. Never put secrets into `VITE_*` variables: they are included in the browser bundle.
+- Set `CLIENT_ORIGINS` on Render to permitted browser origins when previews are not needed. An unset value preserves public preview compatibility. CORS is not authentication.
+- Rooms remain invitation-by-ID collaboration spaces, not authenticated or private workspaces. Do not share sensitive source code or credentials. File/chat/drawing packets are bounded and validated, with server-derived chat identities and room-scoped forwarding.
+- Render health endpoint: `GET /health` (HTTP 200 with `{"status":"ok"}`). Vercel serves editor deep links through the SPA rewrite.
+- The Piston and Copilot services are third-party APIs; availability, terms and authentication can change. The browser reports failures without exposing credentials.
+
+### Verification
+
+```bash
+cd server && npm ci && npm test && npm audit --audit-level=high
+cd ../client && npm ci && npm run build && npm audit --audit-level=high
+```
+
+The browser smoke test exercises two users against a local Socket.IO server; it mocks the third-party code runner to verify graceful network failure. Run `python -m pip install playwright` and `python -m playwright install chromium`, then start the backend on port 3000 and front end on port 5173 with `VITE_BACKEND_URL=http://127.0.0.1:3000`, and execute `python client/tests/smoke.py` from the root.
+
+The whiteboard keeps its compatible tldraw major, bundles version-matched assets locally to avoid CDN outages, and narrowly overrides the vulnerable ID-generator dependency rather than adopting a new license-sensitive SDK major. Review tldraw’s license before commercial use. Review remaining development-tool advisories before releases.
 
 ## ✍️ About Developer
 

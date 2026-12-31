@@ -4,18 +4,18 @@ import { EditorView, showTooltip } from "@codemirror/view"
 
 export function tooltipField(users: RemoteUser[]) {
   return StateField.define({
-    create: () => getCursorTooltips(users),
+    create: (state) => getCursorTooltips(users, state.doc.length),
     update(tooltips, tr) {
       if (!tr.docChanged && !tr.selection) return tooltips
-      return getCursorTooltips(users)
+      return getCursorTooltips(users, tr.newDoc.length)
     },
     provide: (f) => showTooltip.computeN([f], (state) => state.field(f)),
   })
 }
 
-export function getCursorTooltips(users: RemoteUser[]) {
+export function getCursorTooltips(users: RemoteUser[], length: number) {
   return users
-    .filter((user) => user.typing)
+    .filter((user) => user.typing && Number.isInteger(user.cursorPosition) && user.cursorPosition >= 0 && user.cursorPosition <= length)
     .map((user) => {
       const text = user.username
       const pos = user.cursorPosition

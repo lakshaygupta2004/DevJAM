@@ -1,10 +1,12 @@
 import { Socket } from "socket.io-client"
+import { User } from "./user"
 
 type SocketId = string
 
 enum SocketEvent {
     JOIN_REQUEST = "join-request",
     JOIN_ACCEPTED = "join-accepted",
+    JOIN_REJECTED = "join-rejected",
     USER_JOINED = "user-joined",
     USER_DISCONNECTED = "user-disconnected",
     SYNC_FILE_STRUCTURE = "sync-file-structure",
@@ -30,6 +32,8 @@ enum SocketEvent {
 
 interface SocketContext {
     socket: Socket
+    joinRoom: (user: User) => void
+    leaveRoom: () => void
 }
 
 export { SocketEvent, SocketContext, SocketId }

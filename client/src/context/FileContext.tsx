@@ -6,12 +6,13 @@ import {
     Id,
 } from "@/types/file"
 import { SocketEvent } from "@/types/socket"
-import { RemoteUser } from "@/types/user"
+import { RemoteUser, USER_STATUS } from "@/types/user"
 import {
     findParentDirectory,
     getFileById,
     initialFileStructure,
     isFileExist,
+    isSafeFileName,
 } from "@/utils/file"
 import { saveAs } from "file-saver"
 import JSZip from "jszip"
@@ -40,18 +41,28 @@ export const useFileSystem = (): FileContextType => {
 
 function FileContextProvider({ children }: { children: ReactNode }) {
     const { socket } = useSocket()
-    const { setUsers, drawingData } = useAppContext()
+    const { setUsers, drawingData, status } = useAppContext()
 
     const [fileStructure, setFileStructure] =
-        useState<FileSystemItem>(initialFileStructure)
+        useState<FileSystemItem>(() => structuredClone(initialFileStructure))
     const initialOpenFiles = fileStructure.children
         ? fileStructure.children
         : []
     const [openFiles, setOpenFiles] =
         useState<FileSystemItem[]>(initialOpenFiles)
     const [activeFile, setActiveFile] = useState<FileSystemItem | null>(
-        openFiles[0],
+        openFiles[0] || null,
     )
+
+    // A new room must never inherit the previous room's workspace.
+    useEffect(() => {
+        if (status !== USER_STATUS.DISCONNECTED) return
+        const fresh = structuredClone(initialFileStructure)
+        const files = fresh.children || []
+        setFileStructure(fresh)
+        setOpenFiles(files)
+        setActiveFile(files[0] || null)
+    }, [status])
 
     // Function to toggle the isOpen property of a directory (Directory Open/Close)
     const toggleDirectory = (dirId: Id) => {
@@ -95,6 +106,7 @@ function FileContextProvider({ children }: { children: ReactNode }) {
         ) => {
             let newDirectory: FileSystemItem
             if (typeof newDir === "string") {
+                if (!isSafeFileName(newDir)) { toast.error("Invalid directory name"); return "" }
                 newDirectory = {
                     id: uuidv4(),
                     name: newDir,
@@ -200,6 +212,7 @@ function FileContextProvider({ children }: { children: ReactNode }) {
             newDirName: string,
             sendToSocket: boolean = true,
         ): boolean => {
+            if (!isSafeFileName(newDirName)) return false
             const renameInDirectory = (
                 directory: FileSystemItem,
             ): FileSystemItem | null => {
@@ -251,7 +264,7 @@ function FileContextProvider({ children }: { children: ReactNode }) {
             if (!sendToSocket) return true
             socket.emit(SocketEvent.DIRECTORY_RENAMED, {
                 dirId,
-                newDirName,
+                newName: newDirName,
             })
 
             return true
@@ -357,15 +370,22 @@ function FileContextProvider({ children }: { children: ReactNode }) {
             if (!parentDirId) parentDirId = fileStructure.id
 
             const parentDir = findParentDirectory(fileStructure, parentDirId)
-            if (!parentDir) throw new Error("Parent directory not found")
+            if (!parentDir) {
+                if (sendToSocket) toast.error("Parent directory no longer exists")
+                return ""
+            }
 
             let newFile: FileSystemItem
 
             if (typeof file === "string") {
+                if (!isSafeFileName(file)) { toast.error("Invalid file name"); return "" }
                 let name = file
+                const extensionIndex = file.lastIndexOf(".")
+                const base = extensionIndex > 0 ? file.slice(0, extensionIndex) : file
+                const ext = extensionIndex > 0 ? file.slice(extensionIndex) : ""
                 let fileExists = isFileExist(parentDir, name)
                 while (fileExists) {
-                    name = `${name.split(".")[0]}(${num}).${name.split(".")[1]}`
+                    name = `${base}(${num})${ext}`
                     fileExists = isFileExist(parentDir, name)
                     num++
                 }
@@ -476,6 +496,7 @@ function FileContextProvider({ children }: { children: ReactNode }) {
             newName: string,
             sendToSocket: boolean = true,
         ): boolean => {
+            if (!isSafeFileName(newName)) return false
             const renameInDirectory = (
                 directory: FileSystemItem,
             ): FileSystemItem => {
@@ -605,6 +626,7 @@ function FileContextProvider({ children }: { children: ReactNode }) {
             item: FileSystemItem,
             parentPath: string = "",
         ) => {
+            if (!isSafeFileName(item.name)) throw new Error("Unsafe filename")
             const currentPath =
                 parentPath + item.name + (item.type === "directory" ? "/" : "")
 
@@ -618,10 +640,13 @@ function FileContextProvider({ children }: { children: ReactNode }) {
         }
 
         // Start downloading from the children of the root directory
-        if (fileStructure.type === "directory" && fileStructure.children) {
-            for (const child of fileStructure.children) {
-                downloadRecursive(child)
+        try {
+            if (fileStructure.type === "directory" && fileStructure.children) {
+                for (const child of fileStructure.children) downloadRecursive(child)
             }
+        } catch {
+            toast.error("Rename invalid files before exporting")
+            return
         }
 
         // Generate and save zip file
@@ -647,7 +672,7 @@ function FileContextProvider({ children }: { children: ReactNode }) {
                 socketId: user.socketId,
             })
 
-            setUsers((prev) => [...prev, user])
+            setUsers((prev) => [...prev.filter(other => other.socketId !== user.socketId), user])
         },
         [activeFile, drawingData, fileStructure, openFiles, setUsers, socket],
     )
@@ -743,7 +768,7 @@ function FileContextProvider({ children }: { children: ReactNode }) {
     )
 
     useEffect(() => {
-        socket.once(SocketEvent.SYNC_FILE_STRUCTURE, handleFileStructureSync)
+        socket.on(SocketEvent.SYNC_FILE_STRUCTURE, handleFileStructureSync)
         socket.on(SocketEvent.USER_JOINED, handleUserJoined)
         socket.on(SocketEvent.DIRECTORY_CREATED, handleDirCreated)
         socket.on(SocketEvent.DIRECTORY_UPDATED, handleDirUpdated)
@@ -755,6 +780,7 @@ function FileContextProvider({ children }: { children: ReactNode }) {
         socket.on(SocketEvent.FILE_DELETED, handleFileDeleted)
 
         return () => {
+            socket.off(SocketEvent.SYNC_FILE_STRUCTURE, handleFileStructureSync)
             socket.off(SocketEvent.USER_JOINED)
             socket.off(SocketEvent.DIRECTORY_CREATED)
             socket.off(SocketEvent.DIRECTORY_UPDATED)

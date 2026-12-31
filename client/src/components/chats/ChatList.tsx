@@ -1,3 +1,4 @@
+import { formatDate } from "@/utils/formateDate"
 import { useAppContext } from "@/context/AppContext"
 import { useChatRoom } from "@/context/ChatContext"
 import { SyntheticEvent, useEffect, useRef } from "react"
@@ -54,7 +55,7 @@ function ChatList() {
                 {message.username}
               </span>
               <span className="text-devjam-muted dark:text-gray-500">
-                {message.timestamp}
+                {Number.isNaN(Date.parse(message.timestamp)) ? message.timestamp : formatDate(message.timestamp)}
               </span>
             </div>
             <p className="text-sm leading-relaxed">{message.message}</p>
